@@ -65,7 +65,32 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
+	const uint16_t led_pins[] = {
+	    GPIO_PIN_8,
+	    GPIO_PIN_9,
+	    GPIO_PIN_10,
+	    GPIO_PIN_12,
+	    GPIO_PIN_13,
+	    GPIO_PIN_14,
+	    GPIO_PIN_15
+	};
 
+	uint16_t led_mask = GPIO_PIN_8  | GPIO_PIN_9  |
+	                    GPIO_PIN_10 | GPIO_PIN_12 |
+	                    GPIO_PIN_13 | GPIO_PIN_14 |
+	                    GPIO_PIN_15;
+
+	__HAL_RCC_GPIOB_CLK_ENABLE();
+
+	HAL_GPIO_WritePin(GPIOB, led_mask, GPIO_PIN_SET);
+
+	GPIO_InitTypeDef gpio = {0};
+	gpio.Pin = led_mask;
+	gpio.Mode = GPIO_MODE_OUTPUT_PP;
+	gpio.Pull = GPIO_NOPULL;
+	gpio.Speed = GPIO_SPEED_FREQ_LOW;
+
+	HAL_GPIO_Init(GPIOB, &gpio);
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -97,11 +122,14 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_5, GPIO_PIN_RESET);
-	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_6, GPIO_PIN_RESET);
-	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_RESET);
-	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_8, GPIO_PIN_RESET);
-	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_9, GPIO_PIN_RESET);
+	  for (int i = 0; i < 7; i++)
+	      {
+	          HAL_GPIO_WritePin(GPIOB, led_pins[i], GPIO_PIN_RESET);
+	          HAL_Delay(500);
+
+	          HAL_GPIO_WritePin(GPIOB, led_pins[i], GPIO_PIN_SET);
+	          HAL_Delay(100);
+	      }
   }
   /* USER CODE END 3 */
 }
