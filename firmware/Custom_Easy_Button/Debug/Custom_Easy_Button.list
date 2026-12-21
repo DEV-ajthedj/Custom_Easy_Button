@@ -107,32 +107,32 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_5, GPIO_PIN_SET);
- 8000288:	2201      	movs	r2, #1
+	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_5, GPIO_PIN_RESET);
+ 8000288:	2200      	movs	r2, #0
  800028a:	2120      	movs	r1, #32
  800028c:	480d      	ldr	r0, [pc, #52]	@ (80002c4 <main+0x4c>)
  800028e:	f000 fd69 	bl	8000d64 <HAL_GPIO_WritePin>
-	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_6, GPIO_PIN_SET);
- 8000292:	2201      	movs	r2, #1
+	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_6, GPIO_PIN_RESET);
+ 8000292:	2200      	movs	r2, #0
  8000294:	2140      	movs	r1, #64	@ 0x40
  8000296:	480b      	ldr	r0, [pc, #44]	@ (80002c4 <main+0x4c>)
  8000298:	f000 fd64 	bl	8000d64 <HAL_GPIO_WritePin>
-	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_SET);
- 800029c:	2201      	movs	r2, #1
+	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_RESET);
+ 800029c:	2200      	movs	r2, #0
  800029e:	2180      	movs	r1, #128	@ 0x80
  80002a0:	4808      	ldr	r0, [pc, #32]	@ (80002c4 <main+0x4c>)
  80002a2:	f000 fd5f 	bl	8000d64 <HAL_GPIO_WritePin>
-	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_8, GPIO_PIN_SET);
- 80002a6:	2201      	movs	r2, #1
+	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_8, GPIO_PIN_RESET);
+ 80002a6:	2200      	movs	r2, #0
  80002a8:	f44f 7180 	mov.w	r1, #256	@ 0x100
  80002ac:	4805      	ldr	r0, [pc, #20]	@ (80002c4 <main+0x4c>)
  80002ae:	f000 fd59 	bl	8000d64 <HAL_GPIO_WritePin>
-	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_9, GPIO_PIN_SET);
- 80002b2:	2201      	movs	r2, #1
+	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_9, GPIO_PIN_RESET);
+ 80002b2:	2200      	movs	r2, #0
  80002b4:	f44f 7100 	mov.w	r1, #512	@ 0x200
  80002b8:	4802      	ldr	r0, [pc, #8]	@ (80002c4 <main+0x4c>)
  80002ba:	f000 fd53 	bl	8000d64 <HAL_GPIO_WritePin>
-	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_5, GPIO_PIN_SET);
+	  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_5, GPIO_PIN_RESET);
  80002be:	bf00      	nop
  80002c0:	e7e2      	b.n	8000288 <main+0x10>
  80002c2:	bf00      	nop
