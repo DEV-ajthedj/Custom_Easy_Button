@@ -129,7 +129,7 @@ int main(void)
 	  for (int i = 0; i < 10; i++)
 	  {
 		  HAL_GPIO_WritePin(GPIOB, led_pins[i], GPIO_PIN_RESET);
-	      HAL_Delay(500);
+	      HAL_Delay(100);
 	  }
 	  for (int i = 0; i < 10; i++)
 	  {
