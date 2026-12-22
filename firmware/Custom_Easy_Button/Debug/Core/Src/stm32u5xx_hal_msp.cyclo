@@ -3,3 +3,5 @@
 ../Core/Src/stm32u5xx_hal_msp.c:130:6:HAL_DAC_MspDeInit	2
 ../Core/Src/stm32u5xx_hal_msp.c:158:6:HAL_OSPI_MspInit	3
 ../Core/Src/stm32u5xx_hal_msp.c:218:6:HAL_OSPI_MspDeInit	2
+../Core/Src/stm32u5xx_hal_msp.c:253:6:HAL_TIM_Base_MspInit	2
+../Core/Src/stm32u5xx_hal_msp.c:276:6:HAL_TIM_Base_MspDeInit	2

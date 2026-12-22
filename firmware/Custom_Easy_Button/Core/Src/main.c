@@ -22,6 +22,8 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
+#include <string.h>
+
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -45,6 +47,8 @@ DAC_HandleTypeDef hdac1;
 
 OSPI_HandleTypeDef hospi1;
 
+TIM_HandleTypeDef htim6;
+
 /* USER CODE BEGIN PV */
 
 volatile uint32_t jedec_id = 0xFFFFFFFF;
@@ -57,6 +61,9 @@ volatile uint32_t upload_address = 0;
 volatile uint32_t upload_command = 0;
 volatile uint32_t upload_status = 0;
 
+static uint16_t wav_buffer[32768];
+volatile uint32_t playback_status = 0;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -64,6 +71,7 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_OCTOSPI1_Init(void);
 static void MX_DAC1_Init(void);
+static void MX_TIM6_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
@@ -244,6 +252,187 @@ static uint32_t Flash_UploadSector(uint32_t address)
     return 0x600D;
 }
 
+static HAL_StatusTypeDef Wav_Read(
+    uint32_t address, uint8_t *buffer, uint32_t length)
+{
+    while (length > 0)
+    {
+        uint32_t chunk = length > 4096 ? 4096 : length;
+
+        if (Flash_Command(0x03, 1, address, chunk) != HAL_OK)
+            return HAL_ERROR;
+
+        if (HAL_OSPI_Receive(&hospi1, buffer, 1000) != HAL_OK)
+            return HAL_ERROR;
+
+        address += chunk;
+        buffer += chunk;
+        length -= chunk;
+    }
+
+    return HAL_OK;
+}
+
+static uint32_t ReadLE32(const uint8_t *p)
+{
+    return (uint32_t)p[0] |
+           ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
+}
+
+static uint16_t ReadLE16(const uint8_t *p)
+{
+    return (uint16_t)(p[0] | (p[1] << 8));
+}
+
+static uint32_t Play_WAV(void)
+{
+    uint8_t header[16];
+
+    uint32_t data_address = 0;
+    uint32_t data_size = 0;
+    uint8_t format_valid = 0;
+
+    // Read file size and RIFF header
+    if (Wav_Read(0, header, 16) != HAL_OK)
+        return 0xE1;
+
+    uint32_t file_size = ReadLE32(header);
+
+    if (file_size < 12 || file_size > 0xFFFFFC ||
+        memcmp(header + 4, "RIFF", 4) != 0 ||
+        memcmp(header + 12, "WAVE", 4) != 0)
+        return 0xE2;
+
+    uint32_t end = file_size + 4;
+
+    // Locate WAV chunks
+    for (uint32_t pos = 16; pos + 8 <= end;)
+    {
+        if (Wav_Read(pos, header, 8) != HAL_OK)
+            return 0xE1;
+
+        uint32_t size = ReadLE32(header + 4);
+
+        if (size > end - pos - 8)
+            return 0xE2;
+
+        if (memcmp(header, "fmt ", 4) == 0)
+        {
+            if (size < 16)
+                return 0xE3;
+
+            if (Wav_Read(pos + 8, header, 16) != HAL_OK)
+                return 0xE1;
+
+            if (ReadLE16(header) != 1 ||
+                ReadLE16(header + 2) != 1 ||
+                ReadLE32(header + 4) != 22050 ||
+                ReadLE16(header + 14) != 16)
+                return 0xE3;
+
+            format_valid = 1;
+        }
+        else if (memcmp(header, "data", 4) == 0)
+        {
+            data_address = pos + 8;
+            data_size = size;
+        }
+
+        if (format_valid && data_address != 0)
+            break;
+
+        pos += 8 + size + (size & 1);
+    }
+
+    if (!format_valid || data_size == 0 ||
+        data_size > sizeof(wav_buffer) || data_size % 2)
+        return 0xE4;
+
+    // Load PCM samples into RAM
+    if (Wav_Read(data_address, (uint8_t *)wav_buffer,
+                 data_size) != HAL_OK)
+        return 0xE1;
+
+    uint32_t sample_count = data_size / 2;
+
+    // Convert signed 16-bit PCM to unsigned 12-bit DAC
+    for (uint32_t i = 0; i < sample_count; i++)
+    {
+        int32_t sample = (int16_t)wav_buffer[i];
+
+        wav_buffer[i] = 2048 + sample / 256;
+    }
+
+    // Calculate TIM6 period for 22050 Hz
+    RCC_ClkInitTypeDef clocks;
+    uint32_t latency;
+
+    HAL_RCC_GetClockConfig(&clocks, &latency);
+
+    uint32_t timer_clock = HAL_RCC_GetPCLK1Freq();
+
+    if (clocks.APB1CLKDivider != RCC_HCLK_DIV1)
+        timer_clock *= 2;
+
+    uint32_t period = (timer_clock + 11025) / 22050 - 1;
+
+    __HAL_TIM_SET_PRESCALER(&htim6, 0);
+    __HAL_TIM_SET_AUTORELOAD(&htim6, period);
+    __HAL_TIM_SET_COUNTER(&htim6, 0);
+
+    htim6.Instance->EGR = TIM_EGR_UG;
+
+    __HAL_TIM_CLEAR_FLAG(&htim6, TIM_FLAG_UPDATE);
+
+    // Start DAC
+    if (HAL_DAC_Start(&hdac1, DAC_CHANNEL_1) != HAL_OK)
+        return 0xE5;
+
+    HAL_DAC_SetValue(&hdac1, DAC_CHANNEL_1,
+                     DAC_ALIGN_12B_R, 2048);
+
+    HAL_Delay(20);
+
+    // Enable amplifier
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET);
+
+    HAL_Delay(20);
+
+    if (HAL_TIM_Base_Start(&htim6) != HAL_OK)
+    {
+        HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
+        return 0xE5;
+    }
+
+    // Play one sample per timer update
+    for (uint32_t i = 0; i < sample_count; i++)
+    {
+        while (__HAL_TIM_GET_FLAG(&htim6,
+                TIM_FLAG_UPDATE) == RESET)
+        {
+        }
+
+        __HAL_TIM_CLEAR_FLAG(&htim6, TIM_FLAG_UPDATE);
+
+        hdac1.Instance->DHR12R1 = wav_buffer[i];
+    }
+
+    HAL_TIM_Base_Stop(&htim6);
+
+    // Return DAC to midpoint
+    HAL_DAC_SetValue(&hdac1, DAC_CHANNEL_1,
+                     DAC_ALIGN_12B_R, 2048);
+
+    HAL_Delay(10);
+
+    // Disable amplifier
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
+
+    return 0x600D;
+}
+
 /* USER CODE END 0 */
 
 /**
@@ -306,6 +495,7 @@ int main(void)
   MX_GPIO_Init();
   MX_OCTOSPI1_Init();
   MX_DAC1_Init();
+  MX_TIM6_Init();
   /* USER CODE BEGIN 2 */
 
   uint8_t id[3] = {0};
@@ -339,36 +529,7 @@ int main(void)
 
   upload_status = 0xA11D;
 
-  HAL_DAC_Start(&hdac1, DAC_CHANNEL_1);
-
-  HAL_DAC_SetValue(&hdac1, DAC_CHANNEL_1,
-                   DAC_ALIGN_12B_R, 2048);
-
-  HAL_Delay(20);
-
-  // Enable amplifier
-  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET);
-
-  HAL_Delay(20);
-
-  // Generate a quiet test tone
-  for (int i = 0; i < 200; i++)
-  {
-      HAL_DAC_SetValue(&hdac1, DAC_CHANNEL_1,
-                       DAC_ALIGN_12B_R, 2080);
-      HAL_Delay(1);
-
-      HAL_DAC_SetValue(&hdac1, DAC_CHANNEL_1,
-                       DAC_ALIGN_12B_R, 2016);
-      HAL_Delay(1);
-  }
-
-  // Return to midpoint
-  HAL_DAC_SetValue(&hdac1, DAC_CHANNEL_1,
-                   DAC_ALIGN_12B_R, 2048);
-
-  // Disable amplifier
-  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
+  playback_status = Play_WAV();
 
   /* USER CODE END 2 */
 
@@ -535,6 +696,44 @@ static void MX_OCTOSPI1_Init(void)
   /* USER CODE BEGIN OCTOSPI1_Init 2 */
 
   /* USER CODE END OCTOSPI1_Init 2 */
+
+}
+
+/**
+  * @brief TIM6 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM6_Init(void)
+{
+
+  /* USER CODE BEGIN TIM6_Init 0 */
+
+  /* USER CODE END TIM6_Init 0 */
+
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  /* USER CODE BEGIN TIM6_Init 1 */
+
+  /* USER CODE END TIM6_Init 1 */
+  htim6.Instance = TIM6;
+  htim6.Init.Prescaler = 0;
+  htim6.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim6.Init.Period = 1000;
+  htim6.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim6) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim6, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM6_Init 2 */
+
+  /* USER CODE END TIM6_Init 2 */
 
 }
 
