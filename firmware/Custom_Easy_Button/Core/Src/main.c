@@ -48,6 +48,13 @@ OSPI_HandleTypeDef hospi1;
 volatile uint32_t jedec_id = 0xFFFFFFFF;
 volatile uint32_t flash_test_status = 0;
 
+volatile uint8_t upload_data[4096]
+    __attribute__((aligned(4)));
+
+volatile uint32_t upload_address = 0;
+volatile uint32_t upload_command = 0;
+volatile uint32_t upload_status = 0;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -190,6 +197,50 @@ static uint32_t Flash_Test(void)
     return 0x600D;
 }
 
+static uint32_t Flash_UploadSector(uint32_t address)
+{
+    uint8_t tx[256];
+    uint8_t rx[256];
+
+    // Validate sector address
+    if (address >= 0x1000000 || address % 4096 != 0)
+        return 0xE1;
+
+    // Erase sector
+    if (Flash_WaitReady() != HAL_OK ||
+        Flash_Command(0x06, 0, 0, 0) != HAL_OK ||
+        Flash_Command(0x20, 1, address, 0) != HAL_OK ||
+        Flash_WaitReady() != HAL_OK)
+        return 0xE2;
+
+    // Program sector in 256-byte pages
+    for (uint32_t offset = 0; offset < 4096; offset += 256)
+    {
+        for (uint32_t i = 0; i < 256; i++)
+            tx[i] = upload_data[offset + i];
+
+        if (Flash_Command(0x06, 0, 0, 0) != HAL_OK ||
+            Flash_Command(0x02, 1, address + offset, 256) != HAL_OK ||
+            HAL_OSPI_Transmit(&hospi1, tx, 1000) != HAL_OK ||
+            Flash_WaitReady() != HAL_OK)
+            return 0xE3;
+
+        // Read written page back
+        if (Flash_Command(0x03, 1, address + offset, 256) != HAL_OK ||
+            HAL_OSPI_Receive(&hospi1, rx, 1000) != HAL_OK)
+            return 0xE4;
+
+        // Verify every byte
+        for (uint32_t i = 0; i < 256; i++)
+        {
+            if (tx[i] != rx[i])
+                return 0xE5;
+        }
+    }
+
+    return 0x600D;
+}
+
 /* USER CODE END 0 */
 
 /**
@@ -282,7 +333,7 @@ int main(void)
       }
   }
 
-  flash_test_status = Flash_Test();
+  upload_status = 0xA11D;
 
   /* USER CODE END 2 */
 
@@ -293,16 +344,15 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	  for (int i = 0; i < 10; i++)
-	  {
-		  HAL_GPIO_WritePin(GPIOB, led_pins[i], GPIO_PIN_RESET);
-	      HAL_Delay(100);
-	  }
-	  for (int i = 0; i < 10; i++)
-	  {
-		  HAL_GPIO_WritePin(GPIOB, led_pins[i], GPIO_PIN_SET);
-		  HAL_Delay(100);
-	  }
+	  if (upload_command == 1)
+	      {
+	          upload_status = 0xB055;
+	          upload_command = 0;
+
+	          upload_status = Flash_UploadSector(upload_address);
+	      }
+
+	      HAL_Delay(1);
   }
   /* USER CODE END 3 */
 }
