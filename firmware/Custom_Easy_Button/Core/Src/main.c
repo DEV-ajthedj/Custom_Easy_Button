@@ -46,6 +46,7 @@ OSPI_HandleTypeDef hospi1;
 /* USER CODE BEGIN PV */
 
 volatile uint32_t jedec_id = 0xFFFFFFFF;
+volatile uint32_t flash_test_status = 0;
 
 /* USER CODE END PV */
 
@@ -59,6 +60,135 @@ static void MX_OCTOSPI1_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+
+static HAL_StatusTypeDef Flash_Command(
+    uint8_t instruction,
+    uint8_t use_address,
+    uint32_t address,
+    uint32_t length)
+{
+    OSPI_RegularCmdTypeDef cmd = {0};
+
+    cmd.OperationType = HAL_OSPI_OPTYPE_COMMON_CFG;
+    cmd.FlashId = HAL_OSPI_FLASH_ID_1;
+
+    cmd.Instruction = instruction;
+    cmd.InstructionMode = HAL_OSPI_INSTRUCTION_1_LINE;
+    cmd.InstructionSize = HAL_OSPI_INSTRUCTION_8_BITS;
+    cmd.InstructionDtrMode = HAL_OSPI_INSTRUCTION_DTR_DISABLE;
+
+    cmd.Address = address;
+    cmd.AddressMode = use_address ?
+        HAL_OSPI_ADDRESS_1_LINE : HAL_OSPI_ADDRESS_NONE;
+    cmd.AddressSize = HAL_OSPI_ADDRESS_24_BITS;
+    cmd.AddressDtrMode = HAL_OSPI_ADDRESS_DTR_DISABLE;
+
+    cmd.AlternateBytesMode = HAL_OSPI_ALTERNATE_BYTES_NONE;
+
+    cmd.DataMode = length ?
+        HAL_OSPI_DATA_1_LINE : HAL_OSPI_DATA_NONE;
+    cmd.DataDtrMode = HAL_OSPI_DATA_DTR_DISABLE;
+    cmd.NbData = length;
+
+    cmd.DummyCycles = 0;
+    cmd.DQSMode = HAL_OSPI_DQS_DISABLE;
+    cmd.SIOOMode = HAL_OSPI_SIOO_INST_EVERY_CMD;
+
+    return HAL_OSPI_Command(&hospi1, &cmd, 1000);
+}
+
+static HAL_StatusTypeDef Flash_WaitReady(void)
+{
+    uint8_t status;
+    uint32_t start = HAL_GetTick();
+
+    do
+    {
+        if (Flash_Command(0x05, 0, 0, 1) != HAL_OK)
+            return HAL_ERROR;
+
+        if (HAL_OSPI_Receive(&hospi1, &status, 1000) != HAL_OK)
+            return HAL_ERROR;
+
+        if (!(status & 0x01))
+            return HAL_OK;
+
+        HAL_Delay(1);
+
+    } while (HAL_GetTick() - start < 2000);
+
+    return HAL_TIMEOUT;
+}
+
+static uint32_t Flash_Test(void)
+{
+    uint32_t address = 0xFFF000;
+
+    uint8_t tx[8] = {
+        0x12, 0x34, 0x56, 0x78,
+        0xAB, 0xCD, 0xEF, 0x90
+    };
+
+    uint8_t rx[8] = {0};
+
+    // Wait until flash is ready
+    if (Flash_WaitReady() != HAL_OK)
+        return 0xE1;
+
+    // Enable writing
+    if (Flash_Command(0x06, 0, 0, 0) != HAL_OK)
+        return 0xE2;
+
+    // Erase 4 KiB sector
+    if (Flash_Command(0x20, 1, address, 0) != HAL_OK)
+        return 0xE3;
+
+    if (Flash_WaitReady() != HAL_OK)
+        return 0xE4;
+
+    // Verify erased bytes
+    if (Flash_Command(0x03, 1, address, sizeof(rx)) != HAL_OK)
+        return 0xE5;
+
+    if (HAL_OSPI_Receive(&hospi1, rx, 1000) != HAL_OK)
+        return 0xE5;
+
+    for (int i = 0; i < sizeof(rx); i++)
+    {
+        if (rx[i] != 0xFF)
+            return 0xE6;
+    }
+
+    // Enable writing again
+    if (Flash_Command(0x06, 0, 0, 0) != HAL_OK)
+        return 0xE7;
+
+    // Program data
+    if (Flash_Command(0x02, 1, address, sizeof(tx)) != HAL_OK)
+        return 0xE8;
+
+    if (HAL_OSPI_Transmit(&hospi1, tx, 1000) != HAL_OK)
+        return 0xE8;
+
+    if (Flash_WaitReady() != HAL_OK)
+        return 0xE9;
+
+    // Read data back
+    if (Flash_Command(0x03, 1, address, sizeof(rx)) != HAL_OK)
+        return 0xEA;
+
+    if (HAL_OSPI_Receive(&hospi1, rx, 1000) != HAL_OK)
+        return 0xEA;
+
+    // Verify data matches
+    for (int i = 0; i < sizeof(tx); i++)
+    {
+        if (tx[i] != rx[i])
+            return 0xEB;
+    }
+
+    return 0x600D;
+}
 
 /* USER CODE END 0 */
 
@@ -151,6 +281,8 @@ int main(void)
                      id[2];
       }
   }
+
+  flash_test_status = Flash_Test();
 
   /* USER CODE END 2 */
 
