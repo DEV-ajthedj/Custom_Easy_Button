@@ -537,16 +537,20 @@ static HAL_StatusTypeDef Audio_DMA_Init(void)
     node.DataHandlingConfig.DataAlignment =
         DMA_DATA_RIGHTALIGN_ZEROPADDED;
 
+    playback_status = 0xD1;
     if (HAL_DMAEx_List_BuildNode(&node, &audio_node) != HAL_OK)
         return HAL_ERROR;
 
+    playback_status = 0xD2;
     if (HAL_DMAEx_List_InsertNode_Tail(
             &audio_queue, &audio_node) != HAL_OK)
         return HAL_ERROR;
 
+    playback_status = 0xD3;
     if (HAL_DMAEx_List_SetCircularMode(&audio_queue) != HAL_OK)
         return HAL_ERROR;
 
+    playback_status = 0xD4;
     if (HAL_DMAEx_List_LinkQ(
             &handle_GPDMA1_Channel0, &audio_queue) != HAL_OK)
         return HAL_ERROR;
@@ -716,10 +720,6 @@ int main(void)
   {
       playback_status = Play_WAV();
   }
-  else
-  {
-      playback_status = 0xE8;
-  }
 
   upload_status = 0xA11D;
 
@@ -865,6 +865,10 @@ static void MX_GPDMA1_Init(void)
   /* Peripheral clock enable */
   __HAL_RCC_GPDMA1_CLK_ENABLE();
 
+  /* GPDMA1 interrupt Init */
+    HAL_NVIC_SetPriority(GPDMA1_Channel0_IRQn, 0, 0);
+    HAL_NVIC_EnableIRQ(GPDMA1_Channel0_IRQn);
+
   /* USER CODE BEGIN GPDMA1_Init 1 */
 
   /* USER CODE END GPDMA1_Init 1 */
@@ -873,7 +877,7 @@ static void MX_GPDMA1_Init(void)
   handle_GPDMA1_Channel0.InitLinkedList.LinkStepMode = DMA_LSM_FULL_EXECUTION;
   handle_GPDMA1_Channel0.InitLinkedList.LinkAllocatedPort = DMA_LINK_ALLOCATED_PORT1;
   handle_GPDMA1_Channel0.InitLinkedList.TransferEventMode = DMA_TCEM_LAST_LL_ITEM_TRANSFER;
-  handle_GPDMA1_Channel0.InitLinkedList.LinkedListMode = DMA_LINKEDLIST_NORMAL;
+  handle_GPDMA1_Channel0.InitLinkedList.LinkedListMode = DMA_LINKEDLIST_CIRCULAR;
   if (HAL_DMAEx_List_Init(&handle_GPDMA1_Channel0) != HAL_OK)
   {
     Error_Handler();
