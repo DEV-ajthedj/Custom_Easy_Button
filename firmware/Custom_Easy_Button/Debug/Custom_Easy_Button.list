@@ -906,12 +906,12 @@ static uint32_t Play_WAV(void)
  80007fc:	b21b      	sxth	r3, r3
  80007fe:	62fb      	str	r3, [r7, #44]	@ 0x2c
 
-        wav_buffer[i] = 2048 + sample / 64;
+        wav_buffer[i] = 2048 + sample / 32;
  8000800:	6afb      	ldr	r3, [r7, #44]	@ 0x2c
  8000802:	2b00      	cmp	r3, #0
  8000804:	da00      	bge.n	8000808 <Play_WAV+0x1ec>
- 8000806:	333f      	adds	r3, #63	@ 0x3f
- 8000808:	119b      	asrs	r3, r3, #6
+ 8000806:	331f      	adds	r3, #31
+ 8000808:	115b      	asrs	r3, r3, #5
  800080a:	b29b      	uxth	r3, r3
  800080c:	f503 6300 	add.w	r3, r3, #2048	@ 0x800
  8000810:	b299      	uxth	r1, r3

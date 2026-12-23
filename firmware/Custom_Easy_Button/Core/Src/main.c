@@ -362,7 +362,7 @@ static uint32_t Play_WAV(void)
     {
         int32_t sample = (int16_t)wav_buffer[i];
 
-        wav_buffer[i] = 2048 + sample / 64;
+        wav_buffer[i] = 2048 + sample / 32;
     }
 
     // Calculate TIM6 period for 22050 Hz
