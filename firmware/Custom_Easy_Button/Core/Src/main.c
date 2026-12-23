@@ -77,6 +77,9 @@ static DMA_QListTypeDef audio_queue;
 
 volatile uint32_t playback_status = 0;
 
+
+volatile uint32_t audio_debug[8] = {0};
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -334,6 +337,10 @@ static uint32_t Play_PCM_Stream(
     uint32_t period =
         (timer_clock + 11025) / 22050 - 1;
 
+    audio_debug[4] = SystemCoreClock;
+    audio_debug[5] = timer_clock;
+    audio_debug[6] = period;
+
     __HAL_TIM_SET_PRESCALER(&htim6, 0);
     __HAL_TIM_SET_AUTORELOAD(&htim6, period);
     __HAL_TIM_SET_COUNTER(&htim6, 0);
@@ -370,6 +377,8 @@ static uint32_t Play_PCM_Stream(
     uint32_t serviced = 0;
     uint32_t last_update = HAL_GetTick();
 
+    audio_debug[7] = HAL_GetTick();
+
     if (HAL_TIM_Base_Start(&htim6) != HAL_OK)
     {
         HAL_DAC_Stop_DMA(&hdac1, DAC_CHANNEL_1);
@@ -402,6 +411,7 @@ static uint32_t Play_PCM_Stream(
         if (done - serviced > 1)
         {
             result = 0xE7;
+            audio_debug[3] = 1;
             break;
         }
 
@@ -409,6 +419,8 @@ static uint32_t Play_PCM_Stream(
             break;
 
         // Refill the half which has finished playing
+        uint32_t refill_start = HAL_GetTick();
+
         if (Audio_FillHalf(serviced % 2,
                            &address, &remaining) != HAL_OK)
         {
@@ -416,8 +428,11 @@ static uint32_t Play_PCM_Stream(
             break;
         }
 
+        audio_debug[2] = HAL_GetTick() - refill_start;
+
         if (dma_halves_done != done)
         {
+            audio_debug[3] = 2;
             result = 0xE7;
             break;
         }
@@ -559,13 +574,23 @@ static uint32_t Audio_DMA_Init(void)
 void HAL_DAC_ConvHalfCpltCallbackCh1(DAC_HandleTypeDef *hdac)
 {
     if (hdac->Instance == DAC1)
+    {
+        if (dma_halves_done < 2)
+            audio_debug[dma_halves_done] = HAL_GetTick();
+
         dma_halves_done++;
+    }
 }
 
 void HAL_DAC_ConvCpltCallbackCh1(DAC_HandleTypeDef *hdac)
 {
     if (hdac->Instance == DAC1)
+    {
+        if (dma_halves_done < 2)
+            audio_debug[dma_halves_done] = HAL_GetTick();
+
         dma_halves_done++;
+    }
 }
 
 void HAL_DAC_ErrorCallbackCh1(DAC_HandleTypeDef *hdac)
