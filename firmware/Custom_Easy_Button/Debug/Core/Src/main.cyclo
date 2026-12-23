@@ -15,9 +15,9 @@
 ../Core/Src/main.c:606:26:Audio_FillHalf	7
 ../Core/Src/main.c:651:5:main	5
 ../Core/Src/main.c:775:6:SystemClock_Config	4
-../Core/Src/main.c:826:13:MX_DAC1_Init	4
-../Core/Src/main.c:881:13:MX_GPDMA1_Init	3
-../Core/Src/main.c:923:13:MX_OCTOSPI1_Init	2
-../Core/Src/main.c:964:13:MX_TIM6_Init	3
-../Core/Src/main.c:1002:13:MX_GPIO_Init	1
-../Core/Src/main.c:1053:6:Error_Handler	1
+../Core/Src/main.c:822:13:MX_DAC1_Init	4
+../Core/Src/main.c:877:13:MX_GPDMA1_Init	3
+../Core/Src/main.c:919:13:MX_OCTOSPI1_Init	2
+../Core/Src/main.c:960:13:MX_TIM6_Init	3
+../Core/Src/main.c:998:13:MX_GPIO_Init	1
+../Core/Src/main.c:1049:6:Error_Handler	1
