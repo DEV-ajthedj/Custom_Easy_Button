@@ -719,6 +719,8 @@ int main(void)
       playback_status = Play_WAV();
   }
 
+  upload_status = 0xA11D;
+
   /* USER CODE END 2 */
 
   /* Infinite loop */

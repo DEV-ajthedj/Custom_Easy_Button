@@ -14,10 +14,10 @@
 ../Core/Src/main.c:576:6:HAL_DAC_DMAUnderrunCallbackCh1	1
 ../Core/Src/main.c:581:26:Audio_FillHalf	7
 ../Core/Src/main.c:626:5:main	5
-../Core/Src/main.c:748:6:SystemClock_Config	4
-../Core/Src/main.c:799:13:MX_DAC1_Init	4
-../Core/Src/main.c:854:13:MX_GPDMA1_Init	3
-../Core/Src/main.c:896:13:MX_OCTOSPI1_Init	2
-../Core/Src/main.c:937:13:MX_TIM6_Init	3
-../Core/Src/main.c:975:13:MX_GPIO_Init	1
-../Core/Src/main.c:1026:6:Error_Handler	1
+../Core/Src/main.c:750:6:SystemClock_Config	4
+../Core/Src/main.c:801:13:MX_DAC1_Init	4
+../Core/Src/main.c:856:13:MX_GPDMA1_Init	3
+../Core/Src/main.c:898:13:MX_OCTOSPI1_Init	2
+../Core/Src/main.c:939:13:MX_TIM6_Init	3
+../Core/Src/main.c:977:13:MX_GPIO_Init	1
+../Core/Src/main.c:1028:6:Error_Handler	1
