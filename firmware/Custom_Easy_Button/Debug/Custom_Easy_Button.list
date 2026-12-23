@@ -15,9 +15,9 @@ Idx Name          Size      VMA       LMA       File off  Algn
                   CONTENTS, ALLOC, LOAD, READONLY, DATA
   5 .data         0000000d  20000000  0800708c  00009000  2**2
                   CONTENTS, ALLOC, LOAD, DATA
-  6 .bss          000039a8  20000010  08007099  00009010  2**2
+  6 .bss          0000b1a8  20000010  08007099  00009010  2**2
                   ALLOC
-  7 ._user_heap_stack 00000600  200039b8  08007099  000099b8  2**0
+  7 ._user_heap_stack 00000600  2000b1b8  08007099  000091b8  2**0
                   ALLOC
   8 .ARM.attributes 00000036  00000000  00000000  0000900d  2**0
                   CONTENTS, READONLY
@@ -638,9 +638,9 @@ static uint32_t Play_PCM_Stream(
     uint32_t total_halves =
         (total_samples + AUDIO_HALF_SIZE) / AUDIO_HALF_SIZE;
  8000630:	6b7b      	ldr	r3, [r7, #52]	@ 0x34
- 8000632:	f503 6380 	add.w	r3, r3, #1024	@ 0x400
+ 8000632:	f503 5380 	add.w	r3, r3, #4096	@ 0x1000
     uint32_t total_halves =
- 8000636:	0a9b      	lsrs	r3, r3, #10
+ 8000636:	0b1b      	lsrs	r3, r3, #12
  8000638:	633b      	str	r3, [r7, #48]	@ 0x30
 
     // Prepare both buffer halves
@@ -770,7 +770,7 @@ static uint32_t Play_PCM_Stream(
     if (HAL_DAC_Start_DMA(
  80006fe:	2300      	movs	r3, #0
  8000700:	9300      	str	r3, [sp, #0]
- 8000702:	f44f 6300 	mov.w	r3, #2048	@ 0x800
+ 8000702:	f44f 5300 	mov.w	r3, #8192	@ 0x2000
  8000706:	4a47      	ldr	r2, [pc, #284]	@ (8000824 <Play_PCM_Stream+0x208>)
  8000708:	2100      	movs	r1, #0
  800070a:	4843      	ldr	r0, [pc, #268]	@ (8000818 <Play_PCM_Stream+0x1fc>)
@@ -972,8 +972,8 @@ static uint32_t Play_PCM_Stream(
  8000810:	be37c63b 	.word	0xbe37c63b
  8000814:	20000114 	.word	0x20000114
  8000818:	2000002c 	.word	0x2000002c
- 800081c:	2000396c 	.word	0x2000396c
- 8000820:	20003970 	.word	0x20003970
+ 800081c:	2000b16c 	.word	0x2000b16c
+ 8000820:	2000b170 	.word	0x2000b170
  8000824:	2000116c 	.word	0x2000116c
  8000828:	42020000 	.word	0x42020000
 
@@ -1386,8 +1386,8 @@ static uint32_t Audio_DMA_Init(void)
  8000a96:	3770      	adds	r7, #112	@ 0x70
  8000a98:	46bd      	mov	sp, r7
  8000a9a:	bd80      	pop	{r7, pc}
- 8000a9c:	20003974 	.word	0x20003974
- 8000aa0:	20003998 	.word	0x20003998
+ 8000a9c:	2000b174 	.word	0x2000b174
+ 8000aa0:	2000b198 	.word	0x2000b198
  8000aa4:	20000040 	.word	0x20000040
  8000aa8:	2000002c 	.word	0x2000002c
 
@@ -1418,7 +1418,7 @@ void HAL_DAC_ConvHalfCpltCallbackCh1(DAC_HandleTypeDef *hdac)
  8000ace:	f85d 7b04 	ldr.w	r7, [sp], #4
  8000ad2:	4770      	bx	lr
  8000ad4:	46021800 	.word	0x46021800
- 8000ad8:	2000396c 	.word	0x2000396c
+ 8000ad8:	2000b16c 	.word	0x2000b16c
 
 08000adc <HAL_DAC_ConvCpltCallbackCh1>:
 
@@ -1447,7 +1447,7 @@ void HAL_DAC_ConvCpltCallbackCh1(DAC_HandleTypeDef *hdac)
  8000afe:	f85d 7b04 	ldr.w	r7, [sp], #4
  8000b02:	4770      	bx	lr
  8000b04:	46021800 	.word	0x46021800
- 8000b08:	2000396c 	.word	0x2000396c
+ 8000b08:	2000b16c 	.word	0x2000b16c
 
 08000b0c <HAL_DAC_ErrorCallbackCh1>:
 
@@ -1468,7 +1468,7 @@ void HAL_DAC_ErrorCallbackCh1(DAC_HandleTypeDef *hdac)
  8000b20:	f85d 7b04 	ldr.w	r7, [sp], #4
  8000b24:	4770      	bx	lr
  8000b26:	bf00      	nop
- 8000b28:	20003970 	.word	0x20003970
+ 8000b28:	2000b170 	.word	0x2000b170
 
 08000b2c <Audio_FillHalf>:
 
@@ -1491,10 +1491,10 @@ static HAL_StatusTypeDef Audio_FillHalf(
 
     if (samples > AUDIO_HALF_SIZE)
  8000b40:	6a7b      	ldr	r3, [r7, #36]	@ 0x24
- 8000b42:	f5b3 6f80 	cmp.w	r3, #1024	@ 0x400
+ 8000b42:	f5b3 5f80 	cmp.w	r3, #4096	@ 0x1000
  8000b46:	d902      	bls.n	8000b4e <Audio_FillHalf+0x22>
         samples = AUDIO_HALF_SIZE;
- 8000b48:	f44f 6380 	mov.w	r3, #1024	@ 0x400
+ 8000b48:	f44f 5380 	mov.w	r3, #4096	@ 0x1000
  8000b4c:	627b      	str	r3, [r7, #36]	@ 0x24
 
     if (samples > 0)
@@ -1520,7 +1520,7 @@ static HAL_StatusTypeDef Audio_FillHalf(
 
     uint32_t offset = half * AUDIO_HALF_SIZE;
  8000b6e:	68fb      	ldr	r3, [r7, #12]
- 8000b70:	029b      	lsls	r3, r3, #10
+ 8000b70:	031b      	lsls	r3, r3, #12
  8000b72:	61bb      	str	r3, [r7, #24]
 
     for (uint32_t i = 0; i < samples; i++)
@@ -1583,7 +1583,7 @@ static HAL_StatusTypeDef Audio_FillHalf(
  8000bce:	3301      	adds	r3, #1
  8000bd0:	61fb      	str	r3, [r7, #28]
  8000bd2:	69fb      	ldr	r3, [r7, #28]
- 8000bd4:	f5b3 6f80 	cmp.w	r3, #1024	@ 0x400
+ 8000bd4:	f5b3 5f80 	cmp.w	r3, #4096	@ 0x1000
  8000bd8:	d3f0      	bcc.n	8000bbc <Audio_FillHalf+0x90>
     }
 
@@ -1611,7 +1611,7 @@ static HAL_StatusTypeDef Audio_FillHalf(
  8000bfa:	3728      	adds	r7, #40	@ 0x28
  8000bfc:	46bd      	mov	sp, r7
  8000bfe:	bd80      	pop	{r7, pc}
- 8000c00:	2000316c 	.word	0x2000316c
+ 8000c00:	2000916c 	.word	0x2000916c
  8000c04:	2000116c 	.word	0x2000116c
 
 08000c08 <main>:
@@ -1871,7 +1871,7 @@ int main(void)
  8000d78:	42020400 	.word	0x42020400
  8000d7c:	200000b8 	.word	0x200000b8
  8000d80:	20000000 	.word	0x20000000
- 8000d84:	200039b0 	.word	0x200039b0
+ 8000d84:	2000b1b0 	.word	0x2000b1b0
  8000d88:	20001168 	.word	0x20001168
  8000d8c:	20001164 	.word	0x20001164
  8000d90:	20001160 	.word	0x20001160
@@ -3254,7 +3254,7 @@ LoopForever:
   ldr r2, =_sbss
  800149c:	20000010 	.word	0x20000010
   ldr r4, =_ebss
- 80014a0:	200039b8 	.word	0x200039b8
+ 80014a0:	2000b1b8 	.word	0x2000b1b8
 
 080014a4 <ADC1_IRQHandler>:
  * @retval : None
@@ -3512,7 +3512,7 @@ __weak void HAL_IncTick(void)
  8001610:	4770      	bx	lr
  8001612:	bf00      	nop
  8001614:	2000000c 	.word	0x2000000c
- 8001618:	200039b4 	.word	0x200039b4
+ 8001618:	2000b1b4 	.word	0x2000b1b4
 
 0800161c <HAL_GetTick>:
   * @note This function is declared as __weak to be overwritten in case of other
@@ -3532,7 +3532,7 @@ __weak uint32_t HAL_GetTick(void)
  8001628:	f85d 7b04 	ldr.w	r7, [sp], #4
  800162c:	4770      	bx	lr
  800162e:	bf00      	nop
- 8001630:	200039b4 	.word	0x200039b4
+ 8001630:	2000b1b4 	.word	0x2000b1b4
 
 08001634 <HAL_Delay>:
   *       implementations in user file.

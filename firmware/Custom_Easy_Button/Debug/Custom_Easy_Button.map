@@ -5188,7 +5188,7 @@ LOAD C:/ST/STM32CubeIDE_2.3.0/STM32CubeIDE/plugins/com.st.stm32cube.ide.mcu.exte
 .igot.plt       0x20000010        0x0 load address 0x08007099
  .igot.plt      0x20000010        0x0 C:/ST/STM32CubeIDE_2.3.0/STM32CubeIDE/plugins/com.st.stm32cube.ide.mcu.externaltools.gnu-tools-for-stm32.14.3.rel1.win32_1.0.100.202602081740/tools/bin/../lib/gcc/arm-none-eabi/14.3.1/thumb/v8-m.main+fp/hard/crtbegin.o
 
-.bss            0x20000010     0x39a8 load address 0x08007099
+.bss            0x20000010     0xb1a8 load address 0x08007099
                 0x20000010                        _sbss = .
                 0x20000010                        __bss_start__ = _sbss
  *(.bss)
@@ -5216,36 +5216,36 @@ LOAD C:/ST/STM32CubeIDE_2.3.0/STM32CubeIDE/plugins/com.st.stm32cube.ide.mcu.exte
                 0x20001168        0x4 ./Core/Src/main.o
                 0x20001168                upload_status
  .bss.audio_buffer
-                0x2000116c     0x2000 ./Core/Src/main.o
+                0x2000116c     0x8000 ./Core/Src/main.o
  .bss.pcm_buffer
-                0x2000316c      0x800 ./Core/Src/main.o
+                0x2000916c     0x2000 ./Core/Src/main.o
  .bss.dma_halves_done
-                0x2000396c        0x4 ./Core/Src/main.o
+                0x2000b16c        0x4 ./Core/Src/main.o
  .bss.dma_error
-                0x20003970        0x4 ./Core/Src/main.o
+                0x2000b170        0x4 ./Core/Src/main.o
  .bss.audio_node
-                0x20003974       0x24 ./Core/Src/main.o
+                0x2000b174       0x24 ./Core/Src/main.o
  .bss.audio_queue
-                0x20003998       0x18 ./Core/Src/main.o
+                0x2000b198       0x18 ./Core/Src/main.o
  .bss.playback_status
-                0x200039b0        0x4 ./Core/Src/main.o
-                0x200039b0                playback_status
- .bss.uwTick    0x200039b4        0x4 ./Drivers/STM32U5xx_HAL_Driver/Src/stm32u5xx_hal.o
-                0x200039b4                uwTick
+                0x2000b1b0        0x4 ./Core/Src/main.o
+                0x2000b1b0                playback_status
+ .bss.uwTick    0x2000b1b4        0x4 ./Drivers/STM32U5xx_HAL_Driver/Src/stm32u5xx_hal.o
+                0x2000b1b4                uwTick
  *(COMMON)
-                0x200039b8                        _ebss = .
-                0x200039b8                        __bss_end__ = _ebss
+                0x2000b1b8                        _ebss = .
+                0x2000b1b8                        __bss_end__ = _ebss
 
 ._user_heap_stack
-                0x200039b8      0x600 load address 0x08007099
-                0x200039b8                        . = ALIGN (0x8)
+                0x2000b1b8      0x600 load address 0x08007099
+                0x2000b1b8                        . = ALIGN (0x8)
                 [!provide]                        PROVIDE (end = .)
-                0x200039b8                        PROVIDE (_end = .)
-                0x20003bb8                        . = (. + _Min_Heap_Size)
- *fill*         0x200039b8      0x200 
-                0x20003fb8                        . = (. + _Min_Stack_Size)
- *fill*         0x20003bb8      0x400 
-                0x20003fb8                        . = ALIGN (0x8)
+                0x2000b1b8                        PROVIDE (_end = .)
+                0x2000b3b8                        . = (. + _Min_Heap_Size)
+ *fill*         0x2000b1b8      0x200 
+                0x2000b7b8                        . = (. + _Min_Stack_Size)
+ *fill*         0x2000b3b8      0x400 
+                0x2000b7b8                        . = ALIGN (0x8)
 
 /DISCARD/
  libc.a(*)

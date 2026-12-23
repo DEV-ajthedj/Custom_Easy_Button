@@ -63,7 +63,7 @@ volatile uint32_t upload_address = 0;
 volatile uint32_t upload_command = 0;
 volatile uint32_t upload_status = 0;
 
-#define AUDIO_HALF_SIZE 1024
+#define AUDIO_HALF_SIZE 4096
 #define AUDIO_VOLUME_DIV 128
 
 static uint32_t audio_buffer[AUDIO_HALF_SIZE * 2];
