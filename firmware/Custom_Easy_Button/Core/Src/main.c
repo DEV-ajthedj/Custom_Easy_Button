@@ -502,7 +502,7 @@ static uint32_t Play_WAV(void)
     return Play_PCM_Stream(data_address, data_size);
 }
 
-static HAL_StatusTypeDef Audio_DMA_Init(void)
+static uint32_t Audio_DMA_Init(void)
 {
     DMA_NodeConfTypeDef node = {0};
 
@@ -537,23 +537,19 @@ static HAL_StatusTypeDef Audio_DMA_Init(void)
     node.DataHandlingConfig.DataAlignment =
         DMA_DATA_RIGHTALIGN_ZEROPADDED;
 
-    playback_status = 0xD1;
     if (HAL_DMAEx_List_BuildNode(&node, &audio_node) != HAL_OK)
-        return HAL_ERROR;
+        return 0xD1;
 
-    playback_status = 0xD2;
     if (HAL_DMAEx_List_InsertNode_Tail(
             &audio_queue, &audio_node) != HAL_OK)
-        return HAL_ERROR;
+        return 0xD2;
 
-    playback_status = 0xD3;
     if (HAL_DMAEx_List_SetCircularMode(&audio_queue) != HAL_OK)
-        return HAL_ERROR;
+        return 0xD3;
 
-    playback_status = 0xD4;
     if (HAL_DMAEx_List_LinkQ(
             &handle_GPDMA1_Channel0, &audio_queue) != HAL_OK)
-        return HAL_ERROR;
+        return 0xD4;
 
     __HAL_LINKDMA(&hdac1, DMA_Handle1, handle_GPDMA1_Channel0);
 
@@ -716,12 +712,12 @@ int main(void)
       }
   }
 
-  if (Audio_DMA_Init() == HAL_OK)
+  playback_status = Audio_DMA_Init();
+
+  if (playback_status == HAL_OK)
   {
       playback_status = Play_WAV();
   }
-
-  upload_status = 0xA11D;
 
   /* USER CODE END 2 */
 
