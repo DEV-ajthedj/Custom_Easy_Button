@@ -45,6 +45,8 @@
 
 DAC_HandleTypeDef hdac1;
 
+DMA_HandleTypeDef handle_GPDMA1_Channel0;
+
 OSPI_HandleTypeDef hospi1;
 
 TIM_HandleTypeDef htim6;
@@ -61,7 +63,18 @@ volatile uint32_t upload_address = 0;
 volatile uint32_t upload_command = 0;
 volatile uint32_t upload_status = 0;
 
-static uint16_t wav_buffer[32768];
+#define AUDIO_HALF_SIZE 1024
+#define AUDIO_VOLUME_DIV 128
+
+static uint32_t audio_buffer[AUDIO_HALF_SIZE * 2];
+static uint8_t pcm_buffer[AUDIO_HALF_SIZE * 2];
+
+static volatile uint32_t dma_halves_done = 0;
+static volatile uint32_t dma_error = 0;
+
+static DMA_NodeTypeDef audio_node;
+static DMA_QListTypeDef audio_queue;
+
 volatile uint32_t playback_status = 0;
 
 /* USER CODE END PV */
@@ -69,10 +82,16 @@ volatile uint32_t playback_status = 0;
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
+static void MX_GPDMA1_Init(void);
 static void MX_OCTOSPI1_Init(void);
-static void MX_DAC1_Init(void);
 static void MX_TIM6_Init(void);
+static void MX_DAC1_Init(void);
 /* USER CODE BEGIN PFP */
+
+static HAL_StatusTypeDef Audio_FillHalf(
+    uint32_t half,
+    uint32_t *address,
+    uint32_t *remaining);
 
 /* USER CODE END PFP */
 
@@ -286,6 +305,137 @@ static uint16_t ReadLE16(const uint8_t *p)
     return (uint16_t)(p[0] | (p[1] << 8));
 }
 
+static uint32_t Play_PCM_Stream(
+    uint32_t address, uint32_t data_size)
+{
+    uint32_t remaining = data_size;
+
+    uint32_t total_samples = data_size / 2;
+
+    uint32_t total_halves =
+        (total_samples + AUDIO_HALF_SIZE) / AUDIO_HALF_SIZE;
+
+    // Prepare both buffer halves
+    if (Audio_FillHalf(0, &address, &remaining) != HAL_OK ||
+        Audio_FillHalf(1, &address, &remaining) != HAL_OK)
+        return 0xE1;
+
+    // Calculate timer frequency
+    RCC_ClkInitTypeDef clocks;
+    uint32_t latency;
+
+    HAL_RCC_GetClockConfig(&clocks, &latency);
+
+    uint32_t timer_clock = HAL_RCC_GetPCLK1Freq();
+
+    if (clocks.APB1CLKDivider != RCC_HCLK_DIV1)
+        timer_clock *= 2;
+
+    uint32_t period =
+        (timer_clock + 11025) / 22050 - 1;
+
+    __HAL_TIM_SET_PRESCALER(&htim6, 0);
+    __HAL_TIM_SET_AUTORELOAD(&htim6, period);
+    __HAL_TIM_SET_COUNTER(&htim6, 0);
+
+    // Initialize DAC to silence
+    HAL_DAC_SetValue(&hdac1, DAC_CHANNEL_1,
+                     DAC_ALIGN_12B_R, 2048);
+
+    if (HAL_DAC_Start(&hdac1, DAC_CHANNEL_1) != HAL_OK)
+        return 0xE5;
+
+    htim6.Instance->EGR = TIM_EGR_UG;
+
+    __HAL_TIM_CLEAR_FLAG(&htim6, TIM_FLAG_UPDATE);
+
+    HAL_Delay(20);
+
+    dma_halves_done = 0;
+    dma_error = 0;
+
+    if (HAL_DAC_Start_DMA(
+            &hdac1,
+            DAC_CHANNEL_1,
+            audio_buffer,
+            AUDIO_HALF_SIZE * 2,
+            DAC_ALIGN_12B_R) != HAL_OK)
+        return 0xE5;
+
+    // Enable the amplifier
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET);
+    HAL_Delay(20);
+
+    uint32_t result = 0x600D;
+    uint32_t serviced = 0;
+    uint32_t last_update = HAL_GetTick();
+
+    if (HAL_TIM_Base_Start(&htim6) != HAL_OK)
+    {
+        HAL_DAC_Stop_DMA(&hdac1, DAC_CHANNEL_1);
+        HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
+        return 0xE5;
+    }
+
+    while (serviced < total_halves)
+    {
+        if (dma_error)
+        {
+            result = 0xE6;
+            break;
+        }
+
+        uint32_t done = dma_halves_done;
+
+        if (done == serviced)
+        {
+            if (HAL_GetTick() - last_update > 500)
+            {
+                result = 0xE6;
+                break;
+            }
+
+            continue;
+        }
+
+        // Check whether we missed a refill deadline
+        if (done - serviced > 1)
+        {
+            result = 0xE7;
+            break;
+        }
+
+        if (done >= total_halves)
+            break;
+
+        // Refill the half which has finished playing
+        if (Audio_FillHalf(serviced % 2,
+                           &address, &remaining) != HAL_OK)
+        {
+            result = 0xE1;
+            break;
+        }
+
+        if (dma_halves_done != done)
+        {
+            result = 0xE7;
+            break;
+        }
+
+        serviced = done;
+        last_update = HAL_GetTick();
+    }
+
+    // Stop playback and mute amplifier
+    HAL_TIM_Base_Stop(&htim6);
+
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
+
+    HAL_DAC_Stop_DMA(&hdac1, DAC_CHANNEL_1);
+
+    return result;
+}
+
 static uint32_t Play_WAV(void)
 {
     uint8_t header[16];
@@ -346,91 +496,125 @@ static uint32_t Play_WAV(void)
         pos += 8 + size + (size & 1);
     }
 
-    if (!format_valid || data_size == 0 ||
-        data_size > sizeof(wav_buffer) || data_size % 2)
+    if (!format_valid || data_size == 0 || data_size % 2)
         return 0xE4;
 
-    // Load PCM samples into RAM
-    if (Wav_Read(data_address, (uint8_t *)wav_buffer,
-                 data_size) != HAL_OK)
-        return 0xE1;
+    return Play_PCM_Stream(data_address, data_size);
+}
 
-    uint32_t sample_count = data_size / 2;
+static HAL_StatusTypeDef Audio_DMA_Init(void)
+{
+    DMA_NodeConfTypeDef node = {0};
 
-    // Convert signed 16-bit PCM to unsigned 12-bit DAC
-    for (uint32_t i = 0; i < sample_count; i++)
+    node.NodeType = DMA_GPDMA_LINEAR_NODE;
+
+    node.Init.Request = GPDMA1_REQUEST_DAC1_CH1;
+    node.Init.BlkHWRequest = DMA_BREQ_SINGLE_BURST;
+    node.Init.Direction = DMA_MEMORY_TO_PERIPH;
+
+    node.Init.SrcInc = DMA_SINC_INCREMENTED;
+    node.Init.DestInc = DMA_DINC_FIXED;
+
+    node.Init.SrcDataWidth = DMA_SRC_DATAWIDTH_WORD;
+    node.Init.DestDataWidth = DMA_DEST_DATAWIDTH_WORD;
+
+    node.Init.SrcBurstLength = 1;
+    node.Init.DestBurstLength = 1;
+
+    node.Init.TransferAllocatedPort =
+        DMA_SRC_ALLOCATED_PORT0 |
+        DMA_DEST_ALLOCATED_PORT0;
+
+    node.Init.TransferEventMode = DMA_TCEM_BLOCK_TRANSFER;
+    node.Init.Mode = DMA_NORMAL;
+
+    node.TriggerConfig.TriggerPolarity =
+        DMA_TRIG_POLARITY_MASKED;
+
+    node.DataHandlingConfig.DataExchange =
+        DMA_EXCHANGE_NONE;
+
+    node.DataHandlingConfig.DataAlignment =
+        DMA_DATA_RIGHTALIGN_ZEROPADDED;
+
+    if (HAL_DMAEx_List_BuildNode(&node, &audio_node) != HAL_OK)
+        return HAL_ERROR;
+
+    if (HAL_DMAEx_List_InsertNode_Tail(
+            &audio_queue, &audio_node) != HAL_OK)
+        return HAL_ERROR;
+
+    if (HAL_DMAEx_List_SetCircularMode(&audio_queue) != HAL_OK)
+        return HAL_ERROR;
+
+    if (HAL_DMAEx_List_LinkQ(
+            &handle_GPDMA1_Channel0, &audio_queue) != HAL_OK)
+        return HAL_ERROR;
+
+    __HAL_LINKDMA(&hdac1, DMA_Handle1, handle_GPDMA1_Channel0);
+
+    return HAL_OK;
+}
+
+void HAL_DAC_ConvHalfCpltCallbackCh1(DAC_HandleTypeDef *hdac)
+{
+    if (hdac->Instance == DAC1)
+        dma_halves_done++;
+}
+
+void HAL_DAC_ConvCpltCallbackCh1(DAC_HandleTypeDef *hdac)
+{
+    if (hdac->Instance == DAC1)
+        dma_halves_done++;
+}
+
+void HAL_DAC_ErrorCallbackCh1(DAC_HandleTypeDef *hdac)
+{
+    dma_error = 1;
+}
+
+void HAL_DAC_DMAUnderrunCallbackCh1(DAC_HandleTypeDef *hdac)
+{
+    dma_error = 1;
+}
+
+static HAL_StatusTypeDef Audio_FillHalf(
+    uint32_t half,
+    uint32_t *address,
+    uint32_t *remaining)
+{
+    uint32_t samples = *remaining / 2;
+
+    if (samples > AUDIO_HALF_SIZE)
+        samples = AUDIO_HALF_SIZE;
+
+    if (samples > 0)
     {
-        int32_t sample = (int16_t)wav_buffer[i];
-
-        wav_buffer[i] = 2048 + sample / 32;
+        if (Wav_Read(*address, pcm_buffer, samples * 2) != HAL_OK)
+            return HAL_ERROR;
     }
 
-    // Calculate TIM6 period for 22050 Hz
-    RCC_ClkInitTypeDef clocks;
-    uint32_t latency;
+    uint32_t offset = half * AUDIO_HALF_SIZE;
 
-    HAL_RCC_GetClockConfig(&clocks, &latency);
-
-    uint32_t timer_clock = HAL_RCC_GetPCLK1Freq();
-
-    if (clocks.APB1CLKDivider != RCC_HCLK_DIV1)
-        timer_clock *= 2;
-
-    uint32_t period = (timer_clock + 11025) / 22050 - 1;
-
-    __HAL_TIM_SET_PRESCALER(&htim6, 0);
-    __HAL_TIM_SET_AUTORELOAD(&htim6, period);
-    __HAL_TIM_SET_COUNTER(&htim6, 0);
-
-    htim6.Instance->EGR = TIM_EGR_UG;
-
-    __HAL_TIM_CLEAR_FLAG(&htim6, TIM_FLAG_UPDATE);
-
-    // Start DAC
-    if (HAL_DAC_Start(&hdac1, DAC_CHANNEL_1) != HAL_OK)
-        return 0xE5;
-
-    HAL_DAC_SetValue(&hdac1, DAC_CHANNEL_1,
-                     DAC_ALIGN_12B_R, 2048);
-
-    HAL_Delay(20);
-
-    // Enable amplifier
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET);
-
-    HAL_Delay(20);
-
-    if (HAL_TIM_Base_Start(&htim6) != HAL_OK)
+    for (uint32_t i = 0; i < samples; i++)
     {
-        HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
-        return 0xE5;
+        int32_t sample =
+            (int16_t)ReadLE16(&pcm_buffer[i * 2]);
+
+        audio_buffer[offset + i] =
+            2048 + sample / AUDIO_VOLUME_DIV;
     }
 
-    // Play one sample per timer update
-    for (uint32_t i = 0; i < sample_count; i++)
+    // Fill unused samples with silence
+    for (uint32_t i = samples; i < AUDIO_HALF_SIZE; i++)
     {
-        while (__HAL_TIM_GET_FLAG(&htim6,
-                TIM_FLAG_UPDATE) == RESET)
-        {
-        }
-
-        __HAL_TIM_CLEAR_FLAG(&htim6, TIM_FLAG_UPDATE);
-
-        hdac1.Instance->DHR12R1 = wav_buffer[i];
+        audio_buffer[offset + i] = 2048;
     }
 
-    HAL_TIM_Base_Stop(&htim6);
+    *address += samples * 2;
+    *remaining -= samples * 2;
 
-    // Return DAC to midpoint
-    HAL_DAC_SetValue(&hdac1, DAC_CHANNEL_1,
-                     DAC_ALIGN_12B_R, 2048);
-
-    HAL_Delay(10);
-
-    // Disable amplifier
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
-
-    return 0x600D;
+    return HAL_OK;
 }
 
 /* USER CODE END 0 */
@@ -493,9 +677,10 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_GPDMA1_Init();
   MX_OCTOSPI1_Init();
-  MX_DAC1_Init();
   MX_TIM6_Init();
+  MX_DAC1_Init();
   /* USER CODE BEGIN 2 */
 
   uint8_t id[3] = {0};
@@ -527,9 +712,16 @@ int main(void)
       }
   }
 
-  upload_status = 0xA11D;
+  if (Audio_DMA_Init() == HAL_OK)
+  {
+      playback_status = Play_WAV();
+  }
+  else
+  {
+      playback_status = 0xE8;
+  }
 
-  playback_status = Play_WAV();
+  upload_status = 0xA11D;
 
   /* USER CODE END 2 */
 
@@ -636,7 +828,7 @@ static void MX_DAC1_Init(void)
   sConfig.DAC_DMADoubleDataMode = DISABLE;
   sConfig.DAC_SignedFormat = DISABLE;
   sConfig.DAC_SampleAndHold = DAC_SAMPLEANDHOLD_DISABLE;
-  sConfig.DAC_Trigger = DAC_TRIGGER_NONE;
+  sConfig.DAC_Trigger = DAC_TRIGGER_T6_TRGO;
   sConfig.DAC_OutputBuffer = DAC_OUTPUTBUFFER_ENABLE;
   sConfig.DAC_ConnectOnChipPeripheral = DAC_CHIPCONNECT_EXTERNAL;
   sConfig.DAC_UserTrimming = DAC_TRIMMING_FACTORY;
@@ -655,6 +847,44 @@ static void MX_DAC1_Init(void)
   /* USER CODE BEGIN DAC1_Init 2 */
 
   /* USER CODE END DAC1_Init 2 */
+
+}
+
+/**
+  * @brief GPDMA1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_GPDMA1_Init(void)
+{
+
+  /* USER CODE BEGIN GPDMA1_Init 0 */
+
+  /* USER CODE END GPDMA1_Init 0 */
+
+  /* Peripheral clock enable */
+  __HAL_RCC_GPDMA1_CLK_ENABLE();
+
+  /* USER CODE BEGIN GPDMA1_Init 1 */
+
+  /* USER CODE END GPDMA1_Init 1 */
+  handle_GPDMA1_Channel0.Instance = GPDMA1_Channel0;
+  handle_GPDMA1_Channel0.InitLinkedList.Priority = DMA_LOW_PRIORITY_LOW_WEIGHT;
+  handle_GPDMA1_Channel0.InitLinkedList.LinkStepMode = DMA_LSM_FULL_EXECUTION;
+  handle_GPDMA1_Channel0.InitLinkedList.LinkAllocatedPort = DMA_LINK_ALLOCATED_PORT1;
+  handle_GPDMA1_Channel0.InitLinkedList.TransferEventMode = DMA_TCEM_LAST_LL_ITEM_TRANSFER;
+  handle_GPDMA1_Channel0.InitLinkedList.LinkedListMode = DMA_LINKEDLIST_NORMAL;
+  if (HAL_DMAEx_List_Init(&handle_GPDMA1_Channel0) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_DMA_ConfigChannelAttributes(&handle_GPDMA1_Channel0, DMA_CHANNEL_NPRIV) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN GPDMA1_Init 2 */
+
+  /* USER CODE END GPDMA1_Init 2 */
 
 }
 
@@ -725,7 +955,7 @@ static void MX_TIM6_Init(void)
   {
     Error_Handler();
   }
-  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_UPDATE;
   sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
   if (HAL_TIMEx_MasterConfigSynchronization(&htim6, &sMasterConfig) != HAL_OK)
   {
